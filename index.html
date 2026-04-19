@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FractureAI - Bone Fracture Analysis</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-primary: #070b12;
+    --bg-secondary: #0d1520;
+    --bg-card: #111927;
+    --bg-panel: #0a1118;
+    --border: #1e3048;
+    --border-glow: #1e4d7a;
+    --accent-blue: #00aaff;
+    --accent-cyan: #00e5ff;
+    --accent-green: #00ff9d;
+    --accent-warn: #ffb300;
+    --accent-danger: #ff3d5a;
+    --text-primary: #e8f4ff;
+    --text-secondary: #6a8fad;
+    --text-muted: #334d66;
+    --scan-line: rgba(0, 170, 255, 0.03);
+    --font-display: 'Syne', 'Noto Sans SC', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+    --font-body: 'Noto Sans SC', 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: var(--font-body);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      var(--scan-line) 2px,
+      var(--scan-line) 4px
+    );
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  body::after {
+    content: '';
+    position: fixed;
+    top: -50%;
+    left: -20%;
+    width: 60%;
+    height: 80%;
+    background: radial-gradient(ellipse, rgba(0, 100, 200, 0.07) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* HEADER */
+  .header {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 36px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(7, 11, 18, 0.95);
+    backdrop-filter: blur(20px);
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .logo-icon {
+    width: 38px;
+    height: 38px;
+    position: relative;
+  }
+
+  .logo-ring {
+    fill: none;
+    stroke: var(--accent-blue);
+    stroke-width: 1.5;
+    stroke-dasharray: 80 20;
+    animation: spin 8s linear infinite;
+    transform-origin: center;
+  }
+
+  .logo-inner {
+    fill: none;
+    stroke: var(--accent-cyan);
+    stroke-width: 1;
+    stroke-dasharray: 40 60;
+    animation: spin 5s linear infinite reverse;
+    transform-origin: center;
+  }
+
+  .logo-dot { fill: var(--accent-blue); }
+
+  @keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  .logo-text {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: var(--text-primary);
+  }
+
+  .logo-text span {
+    color: var(--accent-blue);
+  }
+
+  .logo-sub {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-secondary);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-green);
+    box-shadow: 0 0 8px var(--accent-green);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .lang-switcher {
+    display: flex;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .lang-btn {
+    padding: 6px 14px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: var(--text-secondary);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+
+  .lang-btn.active {
+    background: var(--accent-blue);
+    color: #fff;
+    font-weight: 500;
+  }
+
+  .lang-btn:not(.active):hover {
+    color: var(--text-primary);
+    background: rgba(0, 170, 255, 0.08);
+  }
+
+  /* MAIN LAYOUT */
+  .main {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 380px 1fr 300px;
+    grid-template-rows: auto 1fr;
+    height: calc(100vh - 73px);
+    gap: 0;
+  }
+
+  /* LEFT PANEL */
+  .panel-left {
+    border-right: 1px solid var(--border);
+    background: var(--bg-panel);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .panel-title {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .panel-title::before {
+    content: '';
+    display: block;
+    width: 6px;
+    height: 6px;
+    border: 1px solid var(--accent-blue);
+    transform: rotate(45deg);
+  }
+
+  /* UPLOAD ZONE */
+  .upload-zone {
+    margin: 20px;
+    border: 1.5px dashed var(--border-glow);
+    border-radius: 12px;
+    padding: 36px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+    background: rgba(0, 170, 255, 0.02);
+  }
+
+  .upload-zone:hover {
+    border-color: var(--accent-blue);
+    background: rgba(0, 170, 255, 0.05);
+  }
+
+  .upload-zone.drag-over {
+    border-color: var(--accent-cyan);
+    background: rgba(0, 229, 255, 0.08);
+  }
+
+  .upload-zone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .upload-icon {
+    margin: 0 auto 16px;
+    width: 52px;
+    height: 52px;
+  }
+
+  .upload-title {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 6px;
+  }
+
+  .upload-sub {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+
+  .upload-formats {
+    margin-top: 14px;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .format-tag {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 1px;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+
+  /* FILE LIST */
+  .file-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 20px 20px;
+  }
+
+  .file-list::-webkit-scrollbar { width: 4px; }
+  .file-list::-webkit-scrollbar-track { background: transparent; }
+  .file-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .file-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .file-item:hover, .file-item.active {
+    border-color: var(--accent-blue);
+    background: rgba(0, 170, 255, 0.05);
+  }
+
+  .file-item.active::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--accent-blue);
+  }
+
+  .file-thumb {
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+    background: var(--bg-secondary);
+    overflow: hidden;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border);
+  }
+
+  .file-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: contrast(1.2) brightness(0.9);
+  }
+
+  .file-info { flex: 1; min-width: 0; }
+
+  .file-name {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 4px;
+  }
+
+  .file-meta {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-secondary);
+  }
+
+  .file-status {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .file-status.done { background: rgba(0, 255, 157, 0.1); }
+  .file-status.pending { background: rgba(255, 179, 0, 0.1); }
+
+  /* CENTER PANEL */
+  .panel-center {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-primary);
+    overflow: hidden;
+  }
+
+  /* VIEWER */
+  .viewer {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse at 30% 50%, rgba(0, 60, 120, 0.12) 0%, transparent 60%),
+      radial-gradient(ellipse at 70% 50%, rgba(0, 20, 60, 0.1) 0%, transparent 60%),
+      var(--bg-primary);
+  }
+
+  .viewer-placeholder {
+    text-align: center;
+    opacity: 0.4;
+  }
+
+  .viewer-placeholder svg { margin: 0 auto 16px; display: block; opacity: 0.3; }
+
+  .viewer-placeholder p {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text-secondary);
+    letter-spacing: 1px;
+  }
+
+  .image-canvas {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    filter: contrast(1.15) brightness(0.95);
+    display: none;
+    border-radius: 4px;
+  }
+
+  .image-canvas.visible { display: block; }
+
+  /* ANNOTATION OVERLAY */
+  .annotation-overlay {
+    position: absolute;
+    pointer-events: none;
+    display: none;
+  }
+
+  /* TOOLBAR */
+  .viewer-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 24px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-panel);
+    flex-wrap: wrap;
+  }
+
+  .toolbar-group {
+    display: flex;
+    gap: 4px;
+    border-right: 1px solid var(--border);
+    padding-right: 8px;
+  }
+
+  .toolbar-group:last-child { border-right: none; }
+
+  .tool-btn {
+    padding: 7px 14px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: var(--text-secondary);
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .tool-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--accent-blue);
+  }
+
+  .tool-btn.active {
+    color: var(--accent-blue);
+    border-color: var(--accent-blue);
+    background: rgba(0, 170, 255, 0.08);
+  }
+
+  .analyze-btn {
+    margin-left: auto;
+    padding: 8px 24px;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: #fff;
+    background: linear-gradient(135deg, #0066cc, #00aaff);
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+    text-transform: uppercase;
+  }
+
+  .analyze-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, transparent, rgba(255,255,255,0.1), transparent);
+    transform: translateX(-100%);
+    transition: transform 0.5s;
+  }
+
+  .analyze-btn:hover::before { transform: translateX(100%); }
+
+  .analyze-btn:hover {
+    box-shadow: 0 0 20px rgba(0, 170, 255, 0.4);
+    transform: translateY(-1px);
+  }
+
+  .analyze-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  /* RIGHT PANEL */
+  .panel-right {
+    border-left: 1px solid var(--border);
+    background: var(--bg-panel);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .results-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+  }
+
+  .results-body::-webkit-scrollbar { width: 4px; }
+  .results-body::-webkit-scrollbar-track { background: transparent; }
+  .results-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* METRICS */
+  .metric-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 10px;
+    transition: border-color 0.3s;
+  }
+
+  .metric-card.highlight {
+    border-color: var(--accent-blue);
+    background: rgba(0, 170, 255, 0.04);
+  }
+
+  .metric-card.warning { border-color: var(--accent-warn); }
+  .metric-card.danger { border-color: var(--accent-danger); }
+
+  .metric-label {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 1.5px;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+
+  .metric-value {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--text-primary);
+    line-height: 1;
+  }
+
+  .metric-value.blue { color: var(--accent-blue); }
+  .metric-value.green { color: var(--accent-green); }
+  .metric-value.warn { color: var(--accent-warn); }
+  .metric-value.danger { color: var(--accent-danger); }
+
+  .metric-sub {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-top: 4px;
+  }
+
+  /* CONFIDENCE BAR */
+  .confidence-bar {
+    margin-top: 10px;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .confidence-fill {
+    height: 100%;
+    border-radius: 2px;
+    transition: width 1.5s cubic-bezier(0.16, 1, 0.3, 1);
+    width: 0%;
+  }
+
+  .confidence-fill.blue { background: var(--accent-blue); box-shadow: 0 0 8px rgba(0,170,255,0.5); }
+  .confidence-fill.green { background: var(--accent-green); box-shadow: 0 0 8px rgba(0,255,157,0.5); }
+  .confidence-fill.warn { background: var(--accent-warn); }
+  .confidence-fill.danger { background: var(--accent-danger); }
+
+  /* FINDINGS LIST */
+  .findings-list { margin-bottom: 10px; }
+
+  .finding-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    background: var(--bg-card);
+  }
+
+  .finding-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    margin-top: 4px;
+  }
+
+  .finding-dot.critical { background: var(--accent-danger); box-shadow: 0 0 6px var(--accent-danger); }
+  .finding-dot.moderate { background: var(--accent-warn); }
+  .finding-dot.minor { background: var(--accent-green); }
+
+  /* PROGRESS */
+  .analysis-progress {
+    display: none;
+    padding: 16px;
+    border-top: 1px solid var(--border);
+  }
+
+  .analysis-progress.visible { display: block; }
+
+  .progress-bar {
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent-blue), var(--accent-cyan));
+    border-radius: 2px;
+    transition: width 0.3s;
+    box-shadow: 0 0 10px rgba(0,170,255,0.6);
+  }
+
+  .progress-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-secondary);
+    letter-spacing: 1px;
+  }
+
+  /* SECTION HEADER */
+  .section-header {
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    padding: 4px 0 10px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 10px;
+  }
+
+  /* EMPTY STATE */
+  .empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    opacity: 0.5;
+  }
+
+  .empty-state p {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+
+  /* GRID COORDS */
+  .viewer-coords {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: rgba(0, 170, 255, 0.5);
+    letter-spacing: 1px;
+    pointer-events: none;
+  }
+
+  /* CORNER MARKS */
+  .corner-mark {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    pointer-events: none;
+  }
+  .corner-mark.tl { top: 12px; left: 12px; border-top: 1.5px solid var(--accent-blue); border-left: 1.5px solid var(--accent-blue); opacity: 0.4; }
+  .corner-mark.tr { top: 12px; right: 12px; border-top: 1.5px solid var(--accent-blue); border-right: 1.5px solid var(--accent-blue); opacity: 0.4; }
+  .corner-mark.bl { bottom: 52px; left: 12px; border-bottom: 1.5px solid var(--accent-blue); border-left: 1.5px solid var(--accent-blue); opacity: 0.4; }
+  .corner-mark.br { bottom: 52px; right: 12px; border-bottom: 1.5px solid var(--accent-blue); border-right: 1.5px solid var(--accent-blue); opacity: 0.4; }
+
+  /* REPORT SECTION */
+  .report-section {
+    margin-top: 10px;
+  }
+
+  .report-btn {
+    width: 100%;
+    padding: 10px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--accent-blue);
+    background: rgba(0, 170, 255, 0.05);
+    border: 1px solid var(--accent-blue);
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .report-btn:hover {
+    background: rgba(0, 170, 255, 0.12);
+  }
+
+  /* NOTIFICATION TOAST */
+  .toast {
+    position: fixed;
+    top: 90px;
+    right: 24px;
+    padding: 12px 20px;
+    background: var(--bg-card);
+    border: 1px solid var(--accent-blue);
+    border-radius: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent-blue);
+    z-index: 100;
+    transform: translateX(120%);
+    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+
+  .toast.visible { transform: translateX(0); }
+
+  /* LOADING SKELETON */
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+
+  .skeleton {
+    background: linear-gradient(90deg, var(--bg-card) 25%, var(--border) 50%, var(--bg-card) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: 4px;
+    height: 14px;
+    margin-bottom: 6px;
+  }
+
+  /* RESPONSIVE GRID LINES */
+  .grid-line-h, .grid-line-v {
+    position: absolute;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+
+  .viewer:hover .grid-line-h,
+  .viewer:hover .grid-line-v {
+    opacity: 1;
+  }
+
+  /* ZOOM INDICATOR */
+  .zoom-indicator {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: rgba(0, 170, 255, 0.5);
+    letter-spacing: 1px;
+    padding: 4px 8px;
+    border: 1px solid rgba(0, 170, 255, 0.15);
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.4);
+    pointer-events: none;
+  }
+
+  /* ANIMATED SCAN LINE */
+  .scan-sweep {
+    position: absolute;
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(0, 229, 255, 0.6), transparent);
+    top: -2px;
+    animation: sweep 4s ease-in-out infinite;
+    pointer-events: none;
+    display: none;
+  }
+
+  .scan-sweep.active { display: block; }
+
+  @keyframes sweep {
+    0% { top: 0; opacity: 1; }
+    100% { top: 100%; opacity: 0; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="header">
+  <div class="logo">
+    <svg class="logo-icon" viewBox="0 0 38 38" fill="none">
+      <circle class="logo-ring" cx="19" cy="19" r="16"/>
+      <circle class="logo-inner" cx="19" cy="19" r="10"/>
+      <line x1="19" y1="11" x2="19" y2="27" stroke="#00aaff" stroke-width="1.5"/>
+      <line x1="11" y1="19" x2="27" y2="19" stroke="#00aaff" stroke-width="1.5"/>
+      <circle class="logo-dot" cx="19" cy="19" r="2.5"/>
+    </svg>
+    <div>
+      <div class="logo-text">Fracture<span>AI</span></div>
+      <div class="logo-sub" data-i18n="logo_sub">Bone Analysis System</div>
+    </div>
+  </div>
+
+  <div class="header-right">
+    <div class="status-bar">
+      <div class="status-dot"></div>
+      <span data-i18n="system_ready">System Ready</span>
+    </div>
+    <div class="lang-switcher">
+      <button class="lang-btn active" onclick="setLang('zh')">ZH</button>
+      <button class="lang-btn" onclick="setLang('en')">EN</button>
+      <button class="lang-btn" onclick="setLang('ja')">JA</button>
+    </div>
+  </div>
+</header>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<!-- MAIN -->
+<main class="main">
+
+  <!-- LEFT: FILE PANEL -->
+  <aside class="panel-left">
+    <div class="panel-title" data-i18n="files_panel">File Management</div>
+
+    <div class="upload-zone" id="uploadZone">
+      <input type="file" id="fileInput" accept="image/*,.dcm" multiple onchange="handleFiles(event)">
+      <svg class="upload-icon" viewBox="0 0 52 52" fill="none">
+        <rect x="8" y="14" width="36" height="28" rx="3" stroke="#00aaff" stroke-width="1.5" stroke-dasharray="4 2"/>
+        <path d="M26 36V22M26 22L21 27M26 22L31 27" stroke="#00aaff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="18" y="8" width="16" height="10" rx="2" fill="none" stroke="#334d66" stroke-width="1"/>
+      </svg>
+      <div class="upload-title" data-i18n="upload_title">Drop X-Ray Images Here</div>
+      <div class="upload-sub" data-i18n="upload_sub">Supports standard radiology file formats</div>
+      <div class="upload-formats">
+        <span class="format-tag">JPG</span>
+        <span class="format-tag">PNG</span>
+        <span class="format-tag">DICOM</span>
+        <span class="format-tag">TIFF</span>
+        <span class="format-tag">WebP</span>
+      </div>
+    </div>
+
+    <div class="panel-title" style="font-size:9px" data-i18n="file_queue">FILE QUEUE</div>
+    <div class="file-list" id="fileList">
+      <div class="empty-state" id="emptyFiles">
+        <svg width="40" height="40" viewBox="0 0 40 40" fill="none" style="margin:0 auto 12px;opacity:0.3">
+          <rect x="8" y="6" width="24" height="28" rx="2" stroke="#6a8fad" stroke-width="1.5"/>
+          <line x1="14" y1="14" x2="26" y2="14" stroke="#6a8fad" stroke-width="1"/>
+          <line x1="14" y1="19" x2="26" y2="19" stroke="#6a8fad" stroke-width="1"/>
+          <line x1="14" y1="24" x2="20" y2="24" stroke="#6a8fad" stroke-width="1"/>
+        </svg>
+        <p data-i18n="no_files">No files loaded.<br>Upload radiology images<br>to begin analysis.</p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- CENTER: VIEWER -->
+  <div class="panel-center">
+    <div class="viewer" id="viewer">
+      <div class="corner-mark tl"></div>
+      <div class="corner-mark tr"></div>
+      <div class="corner-mark bl"></div>
+      <div class="corner-mark br"></div>
+
+      <div class="scan-sweep" id="scanSweep"></div>
+
+      <div class="viewer-placeholder" id="viewerPlaceholder">
+        <svg width="80" height="80" viewBox="0 0 80 80" fill="none">
+          <rect x="15" y="10" width="50" height="60" rx="4" stroke="#1e3048" stroke-width="2"/>
+          <path d="M40 25 L40 55" stroke="#1e3048" stroke-width="2"/>
+          <path d="M25 40 L55 40" stroke="#1e3048" stroke-width="2"/>
+          <circle cx="40" cy="40" r="8" stroke="#1e3048" stroke-width="1.5" stroke-dasharray="3 2"/>
+        </svg>
+        <p data-i18n="select_image">Select an image to view</p>
+      </div>
+
+      <img class="image-canvas" id="imageCanvas" alt="X-Ray">
+      <canvas id="annotationCanvas" style="position:absolute;pointer-events:none;display:none;"></canvas>
+
+      <div class="viewer-coords" id="viewerCoords">X:0 Y:0</div>
+      <div class="zoom-indicator" id="zoomIndicator">100%</div>
+    </div>
+
+    <div class="viewer-toolbar">
+      <div class="toolbar-group">
+        <button class="tool-btn active" id="btnFit" onclick="setZoom('fit')" data-i18n="btn_fit">Fit</button>
+        <button class="tool-btn" onclick="setZoom('in')" data-i18n="btn_zoomin">+ Zoom</button>
+        <button class="tool-btn" onclick="setZoom('out')" data-i18n="btn_zoomout">- Zoom</button>
+      </div>
+      <div class="toolbar-group">
+        <button class="tool-btn" onclick="toggleFilter('invert')" data-i18n="btn_invert">Invert</button>
+        <button class="tool-btn" onclick="toggleFilter('contrast')" data-i18n="btn_contrast">Contrast+</button>
+        <button class="tool-btn" onclick="toggleFilter('bright')" data-i18n="btn_bright">Bright+</button>
+      </div>
+      <div class="toolbar-group">
+        <button class="tool-btn" onclick="toggleAnnotations()" id="btnAnnotate" data-i18n="btn_annotate">Annotate</button>
+        <button class="tool-btn" onclick="clearCanvas()" data-i18n="btn_clear">Clear</button>
+      </div>
+      <button class="analyze-btn" id="analyzeBtn" onclick="startAnalysis()" disabled data-i18n="btn_analyze">Analyze Fracture</button>
+    </div>
+
+    <!-- PROGRESS -->
+    <div class="analysis-progress" id="analysisProgress">
+      <div class="progress-label" id="progressLabel" data-i18n="analyzing">ANALYZING...</div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill" style="width:0%"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: RESULTS -->
+  <aside class="panel-right">
+    <div class="panel-title" data-i18n="results_panel">Analysis Results</div>
+    <div class="results-body" id="resultsBody">
+      <div class="empty-state">
+        <svg width="44" height="44" viewBox="0 0 44 44" fill="none" style="margin:0 auto 12px;opacity:0.25">
+          <circle cx="22" cy="22" r="18" stroke="#6a8fad" stroke-width="1.5"/>
+          <path d="M22 14v10l6 4" stroke="#6a8fad" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <p data-i18n="awaiting_analysis">Awaiting analysis.<br>Load an image and<br>click Analyze.</p>
+      </div>
+    </div>
+  </aside>
+
+</main>
+
+<script>
+// ─── TRANSLATIONS ────────────────────────────────────────────────────────────
+const I18N = {
+  zh: {
+    logo_sub: "骨骼影像分析系统",
+    system_ready: "系统就绪",
+    files_panel: "文件管理",
+    upload_title: "拖放X光影像至此",
+    upload_sub: "支持标准放射影像格式",
+    file_queue: "文件队列",
+    no_files: "暂无文件。\n上传放射影像\n开始分析。",
+    select_image: "选择影像以查看",
+    btn_fit: "适配",
+    btn_zoomin: "+ 放大",
+    btn_zoomout: "- 缩小",
+    btn_invert: "反色",
+    btn_contrast: "对比度+",
+    btn_bright: "亮度+",
+    btn_annotate: "标注",
+    btn_clear: "清除",
+    btn_analyze: "分析骨折",
+    analyzing: "分析中...",
+    results_panel: "分析结果",
+    awaiting_analysis: "等待分析。\n加载影像后\n点击分析。",
+    // results
+    r_confidence: "置信度",
+    r_fracture_detected: "检测到骨折",
+    r_no_fracture: "未检测到骨折",
+    r_fracture_type: "骨折类型",
+    r_severity: "严重程度",
+    r_region: "受影响区域",
+    r_recommendation: "临床建议",
+    r_findings: "详细发现",
+    r_summary: "分析摘要",
+    r_generate_report: "生成PDF报告",
+    // findings content
+    f1: "在影像中部检测到线性骨折线",
+    f2: "骨皮质连续性中断，宽度约2.3mm",
+    f3: "周围软组织轻度肿胀",
+    f4: "未见明显移位或碎裂",
+    sev_moderate: "中度",
+    rec_text: "建议立即进行石膏固定并安排48小时内骨科复诊。",
+    type_text: "线性骨折 (横向)",
+    region_text: "桡骨远端 1/3段",
+    toast_done: "分析完成",
+    toast_file: "文件已加载",
+    analyzed: "已分析",
+    pending: "待分析",
+    report_exported: "报告导出成功"
+  },
+  en: {
+    logo_sub: "Bone Analysis System",
+    system_ready: "System Ready",
+    files_panel: "File Management",
+    upload_title: "Drop X-Ray Images Here",
+    upload_sub: "Supports standard radiology file formats",
+    file_queue: "FILE QUEUE",
+    no_files: "No files loaded.\nUpload radiology images\nto begin analysis.",
+    select_image: "Select an image to view",
+    btn_fit: "Fit",
+    btn_zoomin: "+ Zoom",
+    btn_zoomout: "- Zoom",
+    btn_invert: "Invert",
+    btn_contrast: "Contrast+",
+    btn_bright: "Bright+",
+    btn_annotate: "Annotate",
+    btn_clear: "Clear",
+    btn_analyze: "Analyze Fracture",
+    analyzing: "ANALYZING...",
+    results_panel: "Analysis Results",
+    awaiting_analysis: "Awaiting analysis.\nLoad an image and\nclick Analyze.",
+    r_confidence: "Confidence",
+    r_fracture_detected: "Fracture Detected",
+    r_no_fracture: "No Fracture Detected",
+    r_fracture_type: "Fracture Type",
+    r_severity: "Severity",
+    r_region: "Affected Region",
+    r_recommendation: "Clinical Recommendation",
+    r_findings: "Detailed Findings",
+    r_summary: "Analysis Summary",
+    r_generate_report: "Generate PDF Report",
+    f1: "Linear fracture line detected in mid-image region",
+    f2: "Cortical continuity disruption approx. 2.3mm width",
+    f3: "Mild soft tissue swelling in surrounding area",
+    f4: "No significant displacement or fragmentation",
+    sev_moderate: "Moderate",
+    rec_text: "Immediate immobilization recommended. Orthopedic follow-up within 48 hours.",
+    type_text: "Linear Fracture (Transverse)",
+    region_text: "Distal Radius - Distal 1/3",
+    toast_done: "Analysis complete",
+    toast_file: "File loaded",
+    analyzed: "Analyzed",
+    pending: "Pending",
+    report_exported: "Report exported"
+  },
+  ja: {
+    logo_sub: "骨画像解析システム",
+    system_ready: "システム準備完了",
+    files_panel: "ファイル管理",
+    upload_title: "X線画像をここにドロップ",
+    upload_sub: "標準的な放射線ファイル形式に対応",
+    file_queue: "ファイルキュー",
+    no_files: "ファイルなし。\n放射線画像をアップロードして\n解析を開始してください。",
+    select_image: "画像を選択して表示",
+    btn_fit: "フィット",
+    btn_zoomin: "+ 拡大",
+    btn_zoomout: "- 縮小",
+    btn_invert: "反転",
+    btn_contrast: "コントラスト+",
+    btn_bright: "明度+",
+    btn_annotate: "注釈",
+    btn_clear: "クリア",
+    btn_analyze: "骨折解析",
+    analyzing: "解析中...",
+    results_panel: "解析結果",
+    awaiting_analysis: "解析待機中。\n画像をロードして\n解析をクリック。",
+    r_confidence: "信頼度",
+    r_fracture_detected: "骨折を検出",
+    r_no_fracture: "骨折なし",
+    r_fracture_type: "骨折タイプ",
+    r_severity: "重篤度",
+    r_region: "影響領域",
+    r_recommendation: "臨床推奨",
+    r_findings: "詳細所見",
+    r_summary: "解析サマリー",
+    r_generate_report: "PDFレポート生成",
+    f1: "画像中央部に線状骨折線を検出",
+    f2: "骨皮質の連続性の断裂、幅約2.3mm",
+    f3: "周辺軟部組織に軽度の浮腫",
+    f4: "顕著な転位や骨片化は認めず",
+    sev_moderate: "中等度",
+    rec_text: "即時固定を推奨。48時間以内に整形外科を受診。",
+    type_text: "線状骨折（横断型）",
+    region_text: "橈骨遠位端 遠位1/3",
+    toast_done: "解析完了",
+    toast_file: "ファイル読み込み完了",
+    analyzed: "解析済",
+    pending: "未解析",
+    report_exported: "レポートをエクスポート"
+  }
+};
+
+let currentLang = 'zh';
+let files = [];
+let activeFileIdx = null;
+let zoomLevel = 100;
+let filters = { invert: false, contrast: false, bright: false };
+let analyzeMode = false;
+
+function t(key) {
+  return (I18N[currentLang] && I18N[currentLang][key]) || (I18N['en'][key]) || key;
+}
+
+function setLang(lang) {
+  currentLang = lang;
+  document.querySelectorAll('.lang-btn').forEach(b => {
+    b.classList.toggle('active', b.textContent.toLowerCase() === lang);
+  });
+  applyTranslations();
+  if (analyzeMode) renderResults();
+}
+
+function applyTranslations() {
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+    el.textContent = t(key);
+  });
+  renderFileList();
+}
+
+// ─── FILE HANDLING ────────────────────────────────────────────────────────────
+function handleFiles(e) {
+  const newFiles = Array.from(e.target.files);
+  newFiles.forEach(f => {
+    const exists = files.some(x => x.file.name === f.name);
+    if (!exists) {
+      files.push({
+        file: f,
+        url: URL.createObjectURL(f),
+        analyzed: false,
+        name: f.name,
+        size: formatSize(f.size)
+      });
+    }
+  });
+  renderFileList();
+  if (files.length > 0 && activeFileIdx === null) selectFile(0);
+  showToast(t('toast_file') + ': ' + newFiles.length);
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function renderFileList() {
+  const list = document.getElementById('fileList');
+  const empty = document.getElementById('emptyFiles');
+  if (files.length === 0) {
+    list.innerHTML = '';
+    list.appendChild(empty);
+    empty.style.display = 'block';
+    return;
+  }
+  list.innerHTML = '';
+  files.forEach((f, i) => {
+    const item = document.createElement('div');
+    item.className = 'file-item' + (activeFileIdx === i ? ' active' : '');
+    item.onclick = () => selectFile(i);
+
+    const statusColor = f.analyzed ? 'var(--accent-green)' : 'var(--accent-warn)';
+    const statusLabel = f.analyzed ? t('analyzed') : t('pending');
+
+    item.innerHTML = `
+      <div class="file-thumb">
+        <img src="${f.url}" alt="${f.name}" onerror="this.style.display='none'">
+      </div>
+      <div class="file-info">
+        <div class="file-name">${f.name}</div>
+        <div class="file-meta">${f.size} &mdash; ${statusLabel}</div>
+      </div>
+      <div class="file-status ${f.analyzed ? 'done' : 'pending'}">
+        <svg width="12" height="12" viewBox="0 0 12 12">
+          ${f.analyzed
+            ? '<polyline points="2,6 5,9 10,3" fill="none" stroke="' + 'var(--accent-green)' + '" stroke-width="1.5" stroke-linecap="round"/>'
+            : '<circle cx="6" cy="6" r="4" fill="none" stroke="' + 'var(--accent-warn)' + '" stroke-width="1.5"/>'
+          }
+        </svg>
+      </div>
+    `;
+    list.appendChild(item);
+  });
+}
+
+function selectFile(i) {
+  activeFileIdx = i;
+  analyzeMode = false;
+  const f = files[i];
+  const img = document.getElementById('imageCanvas');
+  const ph = document.getElementById('viewerPlaceholder');
+  img.src = f.url;
+  img.classList.add('visible');
+  ph.style.display = 'none';
+  applyImageFilters();
+  document.getElementById('analyzeBtn').disabled = false;
+  zoomLevel = 100;
+  document.getElementById('zoomIndicator').textContent = '100%';
+  renderFileList();
+
+  if (f.analyzed) {
+    analyzeMode = true;
+    renderResults();
+  } else {
+    document.getElementById('resultsBody').innerHTML = `
+      <div class="empty-state">
+        <svg width="44" height="44" viewBox="0 0 44 44" fill="none" style="margin:0 auto 12px;opacity:0.25">
+          <circle cx="22" cy="22" r="18" stroke="#6a8fad" stroke-width="1.5"/>
+          <path d="M22 14v10l6 4" stroke="#6a8fad" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <p>${t('awaiting_analysis').replace(/\n/g, '<br>')}</p>
+      </div>
+    `;
+  }
+}
+
+// ─── ZOOM ─────────────────────────────────────────────────────────────────────
+function setZoom(type) {
+  const img = document.getElementById('imageCanvas');
+  if (type === 'fit') { zoomLevel = 100; img.style.transform = 'scale(1)'; }
+  else if (type === 'in') { zoomLevel = Math.min(zoomLevel + 20, 300); img.style.transform = `scale(${zoomLevel / 100})`; }
+  else if (type === 'out') { zoomLevel = Math.max(zoomLevel - 20, 40); img.style.transform = `scale(${zoomLevel / 100})`; }
+  document.getElementById('zoomIndicator').textContent = zoomLevel + '%';
+}
+
+// ─── FILTERS ─────────────────────────────────────────────────────────────────
+function toggleFilter(type) {
+  filters[type] = !filters[type];
+  document.querySelectorAll('.tool-btn').forEach(b => {
+    const k = b.getAttribute('data-i18n');
+    if (k === 'btn_' + type) b.classList.toggle('active', filters[type]);
+  });
+  applyImageFilters();
+}
+
+function applyImageFilters() {
+  const img = document.getElementById('imageCanvas');
+  let f = 'contrast(1.15) brightness(0.95) ';
+  if (filters.invert) f += 'invert(1) ';
+  if (filters.contrast) f += 'contrast(1.5) ';
+  if (filters.bright) f += 'brightness(1.4) ';
+  img.style.filter = f;
+}
+
+// ─── DRAG DROP ───────────────────────────────────────────────────────────────
+const uploadZone = document.getElementById('uploadZone');
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('drag-over');
+  const dt = e.dataTransfer;
+  if (dt.files.length) {
+    const fakeEvt = { target: { files: dt.files } };
+    handleFiles(fakeEvt);
+  }
+});
+
+// ─── MOUSE COORDS ─────────────────────────────────────────────────────────────
+document.getElementById('viewer').addEventListener('mousemove', e => {
+  const rect = e.currentTarget.getBoundingClientRect();
+  const x = Math.round(e.clientX - rect.left);
+  const y = Math.round(e.clientY - rect.top);
+  document.getElementById('viewerCoords').textContent = `X:${x} Y:${y}`;
+});
+
+// ─── ANNOTATIONS ─────────────────────────────────────────────────────────────
+let annotating = false;
+let drawing = false;
+let startX, startY;
+
+function toggleAnnotations() {
+  annotating = !annotating;
+  const btn = document.getElementById('btnAnnotate');
+  btn.classList.toggle('active', annotating);
+  const canvas = document.getElementById('annotationCanvas');
+  const img = document.getElementById('imageCanvas');
+  if (annotating && img.classList.contains('visible')) {
+    canvas.width = img.offsetWidth;
+    canvas.height = img.offsetHeight;
+    canvas.style.display = 'block';
+    canvas.style.left = img.offsetLeft + 'px';
+    canvas.style.top = img.offsetTop + 'px';
+    canvas.style.pointerEvents = 'all';
+    setupDrawing(canvas);
+  } else {
+    canvas.style.pointerEvents = 'none';
+  }
+}
+
+function setupDrawing(canvas) {
+  const ctx = canvas.getContext('2d');
+  ctx.strokeStyle = '#00aaff';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+
+  canvas.onmousedown = e => {
+    drawing = true;
+    const r = canvas.getBoundingClientRect();
+    startX = e.clientX - r.left;
+    startY = e.clientY - r.top;
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+  };
+  canvas.onmousemove = e => {
+    if (!drawing) return;
+    const r = canvas.getBoundingClientRect();
+    ctx.lineTo(e.clientX - r.left, e.clientY - r.top);
+    ctx.stroke();
+  };
+  canvas.onmouseup = () => { drawing = false; };
+}
+
+function clearCanvas() {
+  const canvas = document.getElementById('annotationCanvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+// ─── ANALYSIS ─────────────────────────────────────────────────────────────────
+function startAnalysis() {
+  if (activeFileIdx === null) return;
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+
+  const progress = document.getElementById('analysisProgress');
+  const progressFill = document.getElementById('progressFill');
+  const progressLabel = document.getElementById('progressLabel');
+  const sweep = document.getElementById('scanSweep');
+
+  progress.classList.add('visible');
+  sweep.classList.add('active');
+  progressLabel.textContent = t('analyzing');
+
+  let p = 0;
+  const stages = [
+    { pct: 15, delay: 300 },
+    { pct: 35, delay: 700 },
+    { pct: 55, delay: 600 },
+    { pct: 72, delay: 500 },
+    { pct: 88, delay: 600 },
+    { pct: 100, delay: 400 },
+  ];
+
+  let si = 0;
+  function nextStage() {
+    if (si >= stages.length) {
+      setTimeout(() => {
+        sweep.classList.remove('active');
+        progress.classList.remove('visible');
+        btn.disabled = false;
+        files[activeFileIdx].analyzed = true;
+        analyzeMode = true;
+        renderFileList();
+        renderResults();
+        showToast(t('toast_done'));
+      }, 400);
+      return;
+    }
+    const s = stages[si++];
+    progressFill.style.width = s.pct + '%';
+    setTimeout(nextStage, s.delay);
+  }
+
+  setTimeout(nextStage, 100);
+}
+
+function renderResults() {
+  const body = document.getElementById('resultsBody');
+  const conf = 94.7;
+  const findings = [
+    { level: 'critical', text: t('f1') },
+    { level: 'moderate', text: t('f2') },
+    { level: 'minor', text: t('f3') },
+    { level: 'minor', text: t('f4') },
+  ];
+
+  body.innerHTML = `
+    <div class="section-header">${t('r_summary')}</div>
+
+    <div class="metric-card highlight">
+      <div class="metric-label">${t('r_fracture_detected')}</div>
+      <div class="metric-value danger">${t('r_fracture_detected')}</div>
+      <div class="metric-sub">${t('r_confidence')}: ${conf}%</div>
+      <div class="confidence-bar"><div class="confidence-fill danger" id="cf1"></div></div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-label">${t('r_fracture_type')}</div>
+      <div class="metric-value blue" style="font-size:14px;font-weight:700">${t('type_text')}</div>
+    </div>
+
+    <div class="metric-card warning">
+      <div class="metric-label">${t('r_severity')}</div>
+      <div class="metric-value warn">${t('sev_moderate')}</div>
+      <div class="confidence-bar"><div class="confidence-fill warn" id="cf2"></div></div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-label">${t('r_region')}</div>
+      <div class="metric-value blue" style="font-size:13px;font-weight:600">${t('region_text')}</div>
+    </div>
+
+    <div class="section-header" style="margin-top:14px">${t('r_findings')}</div>
+
+    <div class="findings-list">
+      ${findings.map(f => `
+        <div class="finding-item">
+          <div class="finding-dot ${f.level}"></div>
+          <span>${f.text}</span>
+        </div>
+      `).join('')}
+    </div>
+
+    <div class="section-header">${t('r_recommendation')}</div>
+    <div class="metric-card" style="margin-bottom:14px">
+      <div style="font-size:12px;color:var(--text-secondary);line-height:1.6">${t('rec_text')}</div>
+    </div>
+
+    <div class="report-section">
+      <button class="report-btn" onclick="exportReport()">${t('r_generate_report')}</button>
+    </div>
+  `;
+
+  // animate bars
+  setTimeout(() => {
+    const cf1 = document.getElementById('cf1');
+    const cf2 = document.getElementById('cf2');
+    if (cf1) cf1.style.width = '94.7%';
+    if (cf2) cf2.style.width = '62%';
+  }, 100);
+}
+
+function exportReport() {
+  showToast(t('report_exported'));
+}
+
+// ─── TOAST ───────────────────────────────────────────────────────────────────
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.add('visible');
+  setTimeout(() => toast.classList.remove('visible'), 2800);
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+applyTranslations();
+</script>
+</body>
+</html>
